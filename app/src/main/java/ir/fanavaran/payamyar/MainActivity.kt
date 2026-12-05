@@ -35,6 +35,8 @@ class MainActivity : Activity() {
     private lateinit var scroll: ScrollView
     private lateinit var nav: LinearLayout
     private var current = 0
+    private lateinit var body: FrameLayout
+    private lateinit var contactsScreen: ContactsScreen
 
     /** تعداد موارد ناموفق؛ از مرحله ارسال پیامک مقدار واقعی می‌گیرد. */
     private val failedCount = 0
@@ -60,7 +62,10 @@ class MainActivity : Activity() {
         scroll = ScrollView(this)
         scroll.isFillViewport = true
         scroll.addView(content)
-        root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        body = FrameLayout(this)
+        body.addView(scroll)
+        root.addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        contactsScreen = ContactsScreen(this, ui)
         nav = ui.row()
         nav.background = GradientDrawable().apply {
             setColor(ui.p.card)
@@ -100,9 +105,12 @@ class MainActivity : Activity() {
     private fun show(index: Int) {
         current = index
         content.removeAllViews()
+        // بخش مخاطبین فهرست اسکرول‌شونده خودش را دارد
+        if (body.childCount > 1) body.removeViewAt(1)
+        scroll.visibility = if (index == 1) View.GONE else View.VISIBLE
         when (index) {
             0 -> home()
-            1 -> contacts()
+            1 -> body.addView(contactsScreen.view())
             2 -> reports()
             else -> settings()
         }
@@ -148,8 +156,9 @@ class MainActivity : Activity() {
 
     private fun home() {
         val first = ui.row()
-        stat(first, "مخاطبین", "۰", ui.p.primary)
-        stat(first, "پرداخت نشده", "۰", ui.p.amber)
+        val db = Db.get(this)
+        stat(first, "مخاطبین", "${db.total()}", ui.p.primary)
+        stat(first, "ارسال نشود", "${db.blockedCount()}", ui.p.amber)
         content.addView(first, ui.full(top = 12))
         val second = ui.row()
         stat(second, "پیامک ارسال‌شده", "۰", ui.p.green)
@@ -165,7 +174,7 @@ class MainActivity : Activity() {
         progress.addView(ui.text("هنوز ارسالی انجام نشده", 12f, ui.p.gray))
 
         val status = ui.card(content, "وضعیت فعلی")
-        status.addView(ui.text("آماده. مخاطبین و پیامک زمان‌بندی‌شده در مرحله‌های بعد فعال می‌شوند.", 13f, ui.p.gray))
+        status.addView(ui.text("مخاطبین آماده است. پیامک زمان‌بندی‌شده در مرحله بعد فعال می‌شود.", 13f, ui.p.gray))
         val start = ui.button("شروع", ui.p.green, 60) {}
         start.textSize = 18f
         start.isEnabled = false
@@ -193,12 +202,13 @@ class MainActivity : Activity() {
         row.addView(box, lp)
     }
 
-    // ---------- مخاطبین و گزارش‌ها ----------
-
-    private fun contacts() {
-        val c = ui.card(content, "مخاطبین")
-        c.addView(ui.text("ورود از Excel، CSV، متن و دستی، همراه وضعیت پرداخت، در مرحله ۲ اضافه می‌شود.", 13f, ui.p.gray))
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val uri = data?.data ?: return
+        if (resultCode == RESULT_OK) contactsScreen.onResult(requestCode, uri)
     }
+
+    // ---------- گزارش‌ها ----------
 
     private fun reports() {
         val c = ui.card(content, "گزارش‌ها")

@@ -54,6 +54,12 @@
                 android:resource="@xml/call_screen_service" />
         </service>
 
+        <provider
+            android:name=".ExportProvider"
+            android:authorities="${applicationId}.export"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
         <receiver
             android:name=".SmsResultReceiver"
             android:exported="false" />
