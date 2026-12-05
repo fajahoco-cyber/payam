@@ -285,6 +285,7 @@ class MainActivity : Activity() {
         val list = mutableListOf(
             Manifest.permission.CALL_PHONE,
             Manifest.permission.READ_PHONE_STATE,
+            Manifest.permission.READ_PHONE_NUMBERS,
             Manifest.permission.READ_CALL_LOG,
             Manifest.permission.SEND_SMS
         )
@@ -319,19 +320,30 @@ class MainActivity : Activity() {
             fill(smsSim, listOf("پیش‌فرض گوشی"))
             return
         }
+        // خطای یک بخش نباید فهرست بخش دیگر را خالی بگذارد
         try {
             val telecom = getSystemService(Context.TELECOM_SERVICE) as TelecomManager
             val accounts = telecom.callCapablePhoneAccounts
+            val names = accounts.mapIndexed { i, h ->
+                val name = if (granted(Manifest.permission.READ_PHONE_NUMBERS)) telecom.getPhoneAccount(h)?.label else null
+                "${i + 1}: ${name ?: "سیم‌کارت"}"
+            }
             callAccounts = listOf<PhoneAccountHandle?>(null) + accounts
-            fill(callSim, listOf("پیش‌فرض گوشی") + accounts.mapIndexed { i, h ->
-                "${i + 1}: ${telecom.getPhoneAccount(h)?.label ?: "سیم‌کارت"}"
-            })
+            fill(callSim, listOf("پیش‌فرض گوشی") + names)
+        } catch (e: Exception) {
+            callAccounts = listOf(null)
+            fill(callSim, listOf("پیش‌فرض گوشی"))
+            Report.add(this, "خطای خواندن سیم‌کارت تماس: $e")
+        }
+        try {
             val subs = (getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE) as SubscriptionManager)
                 .activeSubscriptionInfoList.orEmpty()
             smsSubs = listOf<Int?>(null) + subs.map { it.subscriptionId }
             fill(smsSim, listOf("پیش‌فرض گوشی") + subs.map { "سیم ${it.simSlotIndex + 1}: ${it.displayName}" })
         } catch (e: Exception) {
-            Report.add(this, "خطای خواندن سیم‌کارت‌ها: $e")
+            smsSubs = listOf(null)
+            fill(smsSim, listOf("پیش‌فرض گوشی"))
+            Report.add(this, "خطای خواندن سیم‌کارت پیامک: $e")
         }
     }
 
@@ -420,7 +432,7 @@ class MainActivity : Activity() {
         val number = cleanNumber(callNumber.text.toString())
         val speaker = speakerGroup.selected()
         val waitTimer = startGroup.selected() == 1
-        if (neededPermissions().any { !granted(it) && it != Manifest.permission.POST_NOTIFICATIONS }) {
+        if (neededPermissions().any { !granted(it) && it != Manifest.permission.POST_NOTIFICATIONS && it != Manifest.permission.READ_PHONE_NUMBERS }) {
             return toast("اول مجوزها را بدهید")
         }
         if (number.length < 3) return toast("شماره را وارد کنید")
