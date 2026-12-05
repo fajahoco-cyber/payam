@@ -86,20 +86,32 @@ class CallScreenService : AccessibilityService() {
         return Scan(out.toString(), timer, packages)
     }
 
-    /** دکمه بلندگو را پیدا و لمس می‌کند. نتیجه برای گزارش برگردانده می‌شود. */
+    private fun findSpeaker(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        var found: AccessibilityNodeInfo? = null
+        walk(root, 0) { n, _ ->
+            val label = "${n.text ?: ""} ${n.contentDescription ?: ""}".lowercase()
+            if (found == null && n.isVisibleToUser && SPEAKER_WORDS.any { label.contains(it) }) found = n
+        }
+        var node = found
+        while (node != null && !node.isClickable) node = node.parent
+        return node
+    }
+
+    /** در One UI وضعیت دکمه در توضیح آن نوشته می‌شود: «روشن, بلندگو, دکمه». */
+    private fun isOn(node: AccessibilityNodeInfo): Boolean {
+        val desc = node.contentDescription?.toString().orEmpty().trim()
+        return node.isChecked || node.isSelected || desc.startsWith("روشن") || desc.startsWith("On,", true)
+    }
+
+    /** وضعیت بلندگو طبق صفحه تماس؛ null یعنی دکمه دیده نشد. */
+    fun speakerOn(): Boolean? = phoneRoots().firstNotNullOfOrNull { findSpeaker(it) }?.let { isOn(it) }
+
+    /** دکمه بلندگو را پیدا و فقط اگر خاموش باشد لمس می‌کند. */
     fun clickSpeaker(): String {
-        for (root in phoneRoots()) {
-            var found: AccessibilityNodeInfo? = null
-            walk(root, 0) { n, _ ->
-                val label = "${n.text ?: ""} ${n.contentDescription ?: ""}".lowercase()
-                if (found == null && n.isVisibleToUser && SPEAKER_WORDS.any { label.contains(it) }) found = n
-            }
-            var node = found
-            while (node != null && !node.isClickable) node = node.parent
-            if (node != null) {
-                if (node.isChecked || node.isSelected) return "ALREADY_ON"
-                return if (node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) "CLICKED" else "CLICK_FAILED"
-            }
+        val node = phoneRoots().firstNotNullOfOrNull { findSpeaker(it) }
+        if (node != null) {
+            if (isOn(node)) return "ALREADY_ON"
+            return if (node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) "CLICKED" else "CLICK_FAILED"
         }
         return "NOT_FOUND"
     }

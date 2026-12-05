@@ -65,6 +65,7 @@ class MainActivity : Activity() {
     private lateinit var speakerGroup: RadioGroup
     private lateinit var startGroup: RadioGroup
     private lateinit var streamGroup: RadioGroup
+    private lateinit var boostGroup: RadioGroup
     private lateinit var autoHangup: CheckBox
     private lateinit var smsNumber: EditText
     private lateinit var smsText: EditText
@@ -158,6 +159,9 @@ class MainActivity : Activity() {
             it.addView(label("مسیر پخش صدا", 13f, ink, true))
             streamGroup = radios("صدای رسانه", "صدای مکالمه")
             it.addView(streamGroup)
+            it.addView(label("تقویت صدا", 13f, ink, true))
+            boostGroup = radios("بدون تقویت", "متوسط", "زیاد")
+            it.addView(boostGroup)
             autoHangup = CheckBox(this).apply {
                 text = "بعد از پایان صدا، تماس خودکار قطع شود"
                 typeface = regular
@@ -197,6 +201,7 @@ class MainActivity : Activity() {
         }
 
         card(body, "۶) گزارش آزمایش") {
+            it.addView(button("شناسایی صدای داخل تماس", green) { AudioProbe.run(this) })
             it.addView(button("اشتراک‌گذاری گزارش", navy2) { shareReport() })
             it.addView(button("کپی کل گزارش", navy2) { copyReport() })
             it.addView(button("پاک کردن گزارش", gray) { Report.clear(this) })
@@ -449,6 +454,7 @@ class MainActivity : Activity() {
             .putExtra(CallTestService.EXTRA_DELAY, latinDigits(delayInput.text.toString()).toIntOrNull() ?: 12)
             .putExtra(CallTestService.EXTRA_VOICE_STREAM, streamGroup.selected() == 1)
             .putExtra(CallTestService.EXTRA_AUTO_HANGUP, autoHangup.isChecked)
+            .putExtra(CallTestService.EXTRA_BOOST_DB, intArrayOf(0, 10, 20).getOrElse(boostGroup.selected()) { 0 })
         try {
             startForegroundService(service)
             val extras = Bundle()

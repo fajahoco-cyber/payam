@@ -13,6 +13,7 @@ import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.media.audiofx.LoudnessEnhancer
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -42,6 +43,7 @@ class CallTestService : Service() {
         const val EXTRA_DELAY = "delay"
         const val EXTRA_VOICE_STREAM = "voiceStream"
         const val EXTRA_AUTO_HANGUP = "autoHangup"
+        const val EXTRA_BOOST_DB = "boostDb"
 
         fun audioFile(c: Context) = File(c.filesDir, "test_audio")
 
@@ -58,6 +60,8 @@ class CallTestService : Service() {
     private var delaySec = 12
     private var voiceStream = false
     private var autoHangup = true
+    private var boostDb = 0
+    private var booster: LoudnessEnhancer? = null
 
     private var startWall = 0L
     private var startMs = 0L
@@ -108,6 +112,7 @@ class CallTestService : Service() {
         delaySec = i.getIntExtra(EXTRA_DELAY, 12)
         voiceStream = i.getBooleanExtra(EXTRA_VOICE_STREAM, false)
         autoHangup = i.getBooleanExtra(EXTRA_AUTO_HANGUP, true)
+        boostDb = i.getIntExtra(EXTRA_BOOST_DB, 0)
 
         startWall = System.currentTimeMillis()
         startMs = SystemClock.elapsedRealtime()
@@ -125,7 +130,7 @@ class CallTestService : Service() {
         Report.add(this, "گوشی: ${Build.MANUFACTURER} ${Build.MODEL}، اندروید ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
         Report.add(
             this, "تنظیم: بلندگو=$speakerMode، شروع پخش=${if (waitTimer) "با زمان‌سنج صفحه" else "بعد از $delaySec ثانیه"}، " +
-                "مسیر صدا=${if (voiceStream) "مکالمه" else "رسانه"}، دسترسی‌پذیری=${CallScreenService.instance != null}"
+                "مسیر صدا=${if (voiceStream) "مکالمه" else "رسانه"}، تقویت=$boostDb دسی‌بل، دسترسی‌پذیری=${CallScreenService.instance != null}"
         )
         handler.removeCallbacks(tick)
         handler.post(tick)
@@ -232,6 +237,10 @@ class CallTestService : Service() {
         if (offhookMs == 0L) return
         releasePlayer()
         played = true
+        if (speakerMode == SPEAKER_ACCESSIBILITY) {
+            val result = CallScreenService.instance?.clickSpeaker() ?: "NO_SERVICE"
+            Report.add(this, "بررسی بلندگو پیش از پخش: $result")
+        }
         try {
             usedStream = if (voiceStream) AudioManager.STREAM_VOICE_CALL else AudioManager.STREAM_MUSIC
             oldVolume = audio.getStreamVolume(usedStream)
@@ -254,12 +263,44 @@ class CallTestService : Service() {
                     true
                 }
                 prepare()
+                if (boostDb > 0) boost(audioSessionId)
                 start()
             }
             Report.add(this, "پخش صدا شروع شد ($reason)")
+            handler.postDelayed({ logAudioState() }, 1500)
         } catch (e: Exception) {
             Report.add(this, "ناموفق: پخش صدا شروع نشد: $e")
             releasePlayer()
+        }
+    }
+
+    /** تقویت بلندی صدا؛ ممکن است صدا خش‌دار شود یا گوشی آن را نادیده بگیرد. */
+    private fun boost(session: Int) {
+        try {
+            booster = LoudnessEnhancer(session).apply {
+                setTargetGain(boostDb * 100)
+                enabled = true
+            }
+        } catch (e: Exception) {
+            Report.add(this, "تقویت صدا روی این گوشی فعال نشد: $e")
+        }
+    }
+
+    private fun logAudioState() {
+        val p = player ?: return
+        try {
+            val screen = when (CallScreenService.instance?.speakerOn()) {
+                true -> "روشن"
+                false -> "خاموش"
+                null -> "نامعلوم"
+            }
+            val output = if (Build.VERSION.SDK_INT >= 28) p.routedDevice?.type else null
+            Report.add(
+                this, "حین پخش: بلندگو طبق صفحه=$screen، خروجی=${output ?: "نامعلوم"}، " +
+                    "بلندی=${audio.getStreamVolume(usedStream)} از ${audio.getStreamMaxVolume(usedStream)}"
+            )
+        } catch (e: Exception) {
+            Report.add(this, "خواندن وضعیت صدا انجام نشد: $e")
         }
     }
 
@@ -302,6 +343,8 @@ class CallTestService : Service() {
 
     @Suppress("DEPRECATION")
     private fun releasePlayer() {
+        booster?.release()
+        booster = null
         player?.release()
         player = null
         if (oldVolume >= 0) {
