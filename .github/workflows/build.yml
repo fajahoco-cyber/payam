@@ -1,0 +1,37 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Download Vazirmatn fonts
+        run: |
+          mkdir -p app/src/main/assets/fonts
+          for f in Regular Bold; do
+            curl -fL --retry 3 -o app/src/main/assets/fonts/Vazirmatn-$f.ttf \
+              https://github.com/rastikerdar/vazirmatn/raw/v33.003/fonts/ttf/Vazirmatn-$f.ttf \
+              || { rm -f app/src/main/assets/fonts/Vazirmatn-$f.ttf; echo "::warning::font $f not downloaded"; }
+          done
+
+      - name: Build
+        run: gradle :app:assembleDebug --no-daemon --stacktrace
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: payamyar-apk
+          path: app/build/outputs/apk/debug/*.apk
