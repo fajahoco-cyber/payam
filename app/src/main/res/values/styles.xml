@@ -5,6 +5,12 @@
         <item name="android:colorAccent">#0A3AB0</item>
         <item name="android:windowBackground">@color/bg</item>
     </style>
+    <style name="AppTheme.Dark" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">#0A1650</item>
+        <item name="android:colorAccent">#6C86FF</item>
+        <item name="android:windowBackground">@color/bg_dark</item>
+    </style>
+    <color name="bg_dark">#0E1424</color>
     <color name="bg">#F3F5FA</color>
     <color name="navy">#022279</color>
 </resources>

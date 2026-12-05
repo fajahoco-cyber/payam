@@ -11,8 +11,8 @@ android {
         applicationId = "ir.fanavaran.payamyar"
         minSdk = 26
         targetSdk = 34
-        versionCode = 4
-        versionName = "0.4-test"
+        versionCode = 5
+        versionName = "0.5"
     }
 
     // کلید امضای ثابت، تا نسخه‌های بعدی روی نسخه قبلی نصب شوند و اطلاعات پاک نشود
