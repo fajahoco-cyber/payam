@@ -205,8 +205,11 @@ object Tables {
         }
     }
 
-    /** همه خانه‌ها متنی ذخیره می‌شوند تا صفر اول شماره حفظ شود. */
-    fun xlsx(header: List<String>, rows: List<List<String>>): ByteArray {
+    class Sheet(val name: String, val header: List<String>, val rows: List<List<String>>)
+
+    fun xlsx(header: List<String>, rows: List<List<String>>) = workbook(listOf(Sheet("Sheet1", header, rows)))
+
+    private fun sheetXml(header: List<String>, rows: List<List<String>>): String {
         val sheet = StringBuilder()
         sheet.append("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">")
         sheet.append("<sheetViews><sheetView workbookViewId=\"0\" rightToLeft=\"1\"/></sheetViews>")
@@ -220,6 +223,11 @@ object Tables {
             sheet.append("</row>")
         }
         sheet.append("</sheetData></worksheet>")
+        return sheet.toString()
+    }
+
+    /** همه خانه‌ها متنی ذخیره می‌شوند تا صفر اول شماره حفظ شود. */
+    fun workbook(sheets: List<Sheet>): ByteArray {
         val main = "http://schemas.openxmlformats.org"
         val type = "application/vnd.openxmlformats-officedocument.spreadsheetml"
         val files = listOf(
@@ -227,22 +235,22 @@ object Tables {
                 "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>" +
                 "<Default Extension=\"xml\" ContentType=\"application/xml\"/>" +
                 "<Override PartName=\"/xl/workbook.xml\" ContentType=\"$type.sheet.main+xml\"/>" +
-                "<Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"$type.worksheet+xml\"/>" +
+                sheets.indices.joinToString("") { "<Override PartName=\"/xl/worksheets/sheet${it + 1}.xml\" ContentType=\"$type.worksheet+xml\"/>" } +
                 "<Override PartName=\"/xl/styles.xml\" ContentType=\"$type.styles+xml\"/></Types>",
             "_rels/.rels" to "<Relationships xmlns=\"$main/package/2006/relationships\">" +
                 "<Relationship Id=\"rId1\" Type=\"$main/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>",
             "xl/workbook.xml" to "<workbook xmlns=\"$main/spreadsheetml/2006/main\" xmlns:r=\"$main/officeDocument/2006/relationships\">" +
-                "<sheets><sheet name=\"Sheet1\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>",
+                "<sheets>" + sheets.mapIndexed { i, s -> "<sheet name=\"${escape(s.name)}\" sheetId=\"${i + 1}\" r:id=\"rId${i + 1}\"/>" }
+                    .joinToString("") + "</sheets></workbook>",
             "xl/_rels/workbook.xml.rels" to "<Relationships xmlns=\"$main/package/2006/relationships\">" +
-                "<Relationship Id=\"rId1\" Type=\"$main/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/>" +
-                "<Relationship Id=\"rId2\" Type=\"$main/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/></Relationships>",
+                sheets.indices.joinToString("") { "<Relationship Id=\"rId${it + 1}\" Type=\"$main/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet${it + 1}.xml\"/>" } +
+                "<Relationship Id=\"rId${sheets.size + 1}\" Type=\"$main/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/></Relationships>",
             "xl/styles.xml" to "<styleSheet xmlns=\"$main/spreadsheetml/2006/main\">" +
                 "<fonts count=\"2\"><font><sz val=\"11\"/><name val=\"Tahoma\"/></font><font><b/><sz val=\"11\"/><name val=\"Tahoma\"/></font></fonts>" +
                 "<fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill></fills>" +
                 "<borders count=\"1\"><border/></borders><cellStyleXfs count=\"1\"><xf/></cellStyleXfs>" +
-                "<cellXfs count=\"2\"><xf/><xf fontId=\"1\" applyFont=\"1\"/></cellXfs></styleSheet>",
-            "xl/worksheets/sheet1.xml" to sheet.toString()
-        )
+                "<cellXfs count=\"2\"><xf/><xf fontId=\"1\" applyFont=\"1\"/></cellXfs></styleSheet>"
+        ) + sheets.mapIndexed { i, s -> "xl/worksheets/sheet${i + 1}.xml" to sheetXml(s.header, s.rows) }
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { zip ->
             for ((name, body) in files) {

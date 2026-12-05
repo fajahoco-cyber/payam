@@ -8,7 +8,7 @@ import android.database.sqlite.SQLiteOpenHelper
 class Contact(val id: Long, val name: String, val phone: String, val group: String, val blocked: Boolean)
 
 /** دیتابیس برنامه؛ فقط روی همین گوشی. */
-class Db private constructor(c: Context) : SQLiteOpenHelper(c, "payamyar.db", null, 1) {
+class Db private constructor(c: Context) : SQLiteOpenHelper(c, "payamyar.db", null, 2) {
 
     companion object {
         private var instance: Db? = null
@@ -22,9 +22,12 @@ class Db private constructor(c: Context) : SQLiteOpenHelper(c, "payamyar.db", nu
             "CREATE TABLE contacts(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, " +
                 "phone TEXT NOT NULL UNIQUE, grp TEXT NOT NULL DEFAULT '', blocked INTEGER NOT NULL DEFAULT 0)"
         )
+        Store.create(db)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) Store.create(db)
+    }
 
     fun contacts(query: String = "", group: String? = null): List<Contact> {
         val where = mutableListOf<String>()
